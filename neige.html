@@ -28,18 +28,40 @@
         button.btn-action:hover { background: #0ea5e9; }
         button.btn-full { width: 100%; margin-top: 12px; }
 
-        .days-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
-        .day-card { background: #0f172a; border-radius: 10px; padding: 12px; border-left: 4px solid #38bdf8; }
+        .days-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+        .day-card {
+            background: #0f172a; border-radius: 10px; padding: 12px;
+            border-left: 4px solid #38bdf8; border-top: 1px solid #1e293b; border-right: 1px solid #1e293b; border-bottom: 1px solid #1e293b;
+            cursor: pointer; transition: transform 0.15s, background 0.15s, border-color 0.15s;
+            text-align: left; color: inherit;
+        }
+        .day-card:hover { transform: translateY(-2px); background: #162033; }
+        .day-card.active {
+            background: #17253b;
+            border-left-color: #fbbf24;
+            border-color: #38bdf8;
+            box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+        }
         .day-header { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 8px; border-bottom: 1px solid #1e293b; padding-bottom: 6px; }
+        .day-hint { font-size: 0.72rem; color: #64748b; margin-top: 8px; }
+        .day-card.active .day-hint { color: #fbbf24; font-weight: 600; }
+
         .metric { font-size: 0.84rem; margin: 4px 0; display: flex; justify-content: space-between; gap: 8px; }
         .metric span:last-child { font-weight: 600; text-align: right; }
         .snow-val { color: #7dd3fc; }
         .rain-val { color: #60a5fa; }
         .lpn-val { color: #fbbf24; }
 
-        .chart-container { position: relative; height: 260px; width: 100%; margin-top: 12px; margin-bottom: 20px; }
+        .detail-panel { margin-top: 18px; padding-top: 16px; border-top: 1px solid #334155; }
+        .detail-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+        .detail-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+        .kpi { background: #0f172a; padding: 10px 12px; border-radius: 8px; border: 1px solid #1e293b; }
+        .kpi .k-label { font-size: 0.74rem; color: #94a3b8; }
+        .kpi .k-val { font-size: 1rem; font-weight: 700; margin-top: 2px; }
 
-        .table-wrap { overflow-x: auto; max-height: 360px; overflow-y: auto; border-radius: 8px; border: 1px solid #334155; }
+        .chart-container { position: relative; height: 250px; width: 100%; margin-top: 12px; margin-bottom: 20px; }
+
+        .table-wrap { overflow-x: auto; max-height: 400px; overflow-y: auto; border-radius: 8px; border: 1px solid #334155; }
         table { width: 100%; border-collapse: collapse; font-size: 0.78rem; text-align: center; white-space: nowrap; }
         th, td { padding: 6px 8px; border-bottom: 1px solid #1e293b; }
         th { position: sticky; top: 0; background: #334155; color: #e2e8f0; z-index: 2; }
@@ -52,7 +74,7 @@
 
     <a href="index.html" class="back-link">← Retour au menu des outils</a>
     <h1>❄️ Prévision Montagne, LPN & Cumuls 24h</h1>
-    <div class="subtitle">Températures min/max, isotherme 0°C, limite pluie-neige estimée, pluie/neige sur 24h et état du ciel</div>
+    <div class="subtitle">Températures min/max, isotherme 0°C, limite pluie-neige estimée, pluie/neige sur 24h et détail par journée</div>
 
     <div class="card">
         <strong>1. Spot / Vallon / Sommet :</strong>
@@ -86,44 +108,62 @@
     </div>
 
     <div class="card" id="results-card" style="display:none;">
-        <h3 style="margin:0 0 10px 0;">📊 Synthèse 24h (Pluie / Neige / LPN)</h3>
+        <h3 style="margin:0 0 10px 0;">📊 Synthèse 24h (cliquez sur un jour pour le détail)</h3>
         <div class="days-grid" id="days-grid"></div>
         <div class="note">
             <strong>Repère :</strong> Open-Meteo fournit l'altitude de l'isotherme 0°C (<code>freezing_level_height</code>). La LPN affichée est une estimation (<code>Iso 0°C - décalage</code>) ; en cas de précipitations fortes et peu ventées, l'isothermie peut abaisser la neige plus bas.
         </div>
 
-        <h4 style="color:#7dd3fc; margin:18px 0 4px 0;">Cumuls journaliers : Neige (cm) & Pluie (mm)</h4>
-        <div class="chart-container"><canvas id="precipChart"></canvas></div>
+        <div class="detail-panel" id="detail-panel">
+            <div class="detail-header">
+                <h3 style="margin:0;" id="detail-title">Détail du jour</h3>
+                <div>
+                    <label for="step-select" style="display:inline; margin-right:6px;">Pas horaire :</label>
+                    <select id="step-select" onchange="renderSelectedDayDetail()">
+                        <option value="1" selected>Toutes les heures (1h)</option>
+                        <option value="3">Toutes les 3 heures (3h)</option>
+                    </select>
+                </div>
+            </div>
 
-        <h4 style="color:#fbbf24; margin:18px 0 4px 0;">Altitudes : Iso 0°C, LPN estimée & Altitude du spot (m)</h4>
-        <div class="chart-container"><canvas id="levelChart"></canvas></div>
+            <div class="detail-kpis" id="detail-kpis"></div>
 
-        <h4 style="color:#38bdf8; margin:18px 0 6px 0;">Détail horaire (transport de neige, nébulosité, LPN)</h4>
-        <div class="table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Heure</th>
-                        <th>T°C</th>
-                        <th>Neige (cm/h)</th>
-                        <th>Pluie (mm/h)</th>
-                        <th>Iso 0°C</th>
-                        <th>LPN est.</th>
-                        <th>Neige sol</th>
-                        <th>Vent / Raf.</th>
-                        <th>Nuages (B/M/H)</th>
-                    </tr>
-                </thead>
-                <tbody id="hourly-tbody"></tbody>
-            </table>
+            <h4 style="color:#fbbf24; margin:12px 0 4px 0;">Profil horaire : Iso 0°C, LPN estimée & Altitude du spot (m)</h4>
+            <div class="chart-container"><canvas id="dayLevelChart"></canvas></div>
+
+            <h4 style="color:#7dd3fc; margin:12px 0 4px 0;">Profil horaire : Température (°C), Neige (cm/h) & Pluie (mm/h)</h4>
+            <div class="chart-container"><canvas id="dayPrecipChart"></canvas></div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Heure</th>
+                            <th>T°C</th>
+                            <th>Neige (cm/h)</th>
+                            <th>Pluie (mm/h)</th>
+                            <th>Iso 0°C</th>
+                            <th>LPN est.</th>
+                            <th>Neige sol</th>
+                            <th>Vent / Raf.</th>
+                            <th>Nuages (B/M/H)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="hourly-tbody"></tbody>
+                </table>
+            </div>
         </div>
+
+        <h4 style="color:#7dd3fc; margin:24px 0 4px 0;">Vue multi-jours : Cumuls journaliers Neige (cm) & Pluie (mm)</h4>
+        <div class="chart-container"><canvas id="precipChart"></canvas></div>
     </div>
 
     <div class="footer">Sources : Open-Meteo.com (Forecast & Elevation) | Carte : OpenStreetMap / Leaflet</div>
 
 <script>
 let currentLat = 46.0825, currentLon = 7.2116, currentElevation = 820;
-let map, marker, precipChart = null, levelChart = null;
+let map, marker, precipChart = null, dayLevelChart = null, dayPrecipChart = null;
+let lastForecast = null, selectedDate = null;
 
 document.addEventListener("DOMContentLoaded", () => {
     map = L.map('map').setView([currentLat, currentLon], 11);
@@ -179,7 +219,6 @@ function degToDir(deg) {
 
 async function chargerPrevisions() {
     const days = parseInt(document.getElementById("forecast-days").value, 10);
-    const lpnOffset = parseInt(document.getElementById("lpn-offset").value, 10);
 
     const url = `https://api.open-meteo.com/v1/forecast` +
         `?latitude=${currentLat}&longitude=${currentLon}` +
@@ -193,18 +232,47 @@ async function chargerPrevisions() {
     const data = await res.json();
     if (!data.daily || !data.hourly) return;
 
+    lastForecast = data;
+    if (!selectedDate || !data.daily.time.includes(selectedDate)) {
+        selectedDate = data.daily.time[0];
+    }
+
     document.getElementById("results-card").style.display = "block";
-    renderDailyCards(data.daily, data.hourly, lpnOffset);
-    renderCharts(data.daily, data.hourly, lpnOffset);
-    renderHourlyTable(data.hourly, lpnOffset);
+    renderDailyCards();
+    renderMultiDayChart();
+    renderSelectedDayDetail();
 }
 
-function renderDailyCards(daily, hourly, lpnOffset) {
+function getDayIsoStats(date, lpnOffset) {
+    const hourly = lastForecast.hourly;
+    const vals = [];
+    for (let h = 0; h < hourly.time.length; h++) {
+        if (hourly.time[h].startsWith(date) && hourly.freezing_level_height[h] != null) {
+            vals.push(hourly.freezing_level_height[h]);
+        }
+    }
+    if (!vals.length) return { isoAvg: null, isoMin: null, isoMax: null, lpnMin: null, lpnAvg: null };
+    const isoMin = Math.round(Math.min(...vals));
+    const isoMax = Math.round(Math.max(...vals));
+    const isoAvg = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+    return {
+        isoAvg,
+        isoMin,
+        isoMax,
+        lpnAvg: Math.max(0, isoAvg - lpnOffset),
+        lpnMin: Math.max(0, isoMin - lpnOffset)
+    };
+}
+
+function renderDailyCards() {
+    const daily = lastForecast.daily;
+    const lpnOffset = parseInt(document.getElementById("lpn-offset").value, 10);
     const grid = document.getElementById("days-grid");
     let html = "";
 
     for (let i = 0; i < daily.time.length; i++) {
         const date = daily.time[i];
+        const isSelected = date === selectedDate;
         const tMin = daily.temperature_2m_min[i];
         const tMax = daily.temperature_2m_max[i];
         const snowCm = daily.snowfall_sum[i] ?? 0;
@@ -213,21 +281,10 @@ function renderDailyCards(daily, hourly, lpnOffset) {
         const proba = daily.precipitation_probability_max?.[i] ?? "--";
         const gusts = daily.wind_gusts_10m_max?.[i] ?? "--";
         const dir = degToDir(daily.wind_direction_10m_dominant?.[i]);
-
-        // Moyenne / min de l'iso 0°C sur la journée à partir de l'horaire
-        const dayIsoValues = [];
-        for (let h = 0; h < hourly.time.length; h++) {
-            if (hourly.time[h].startsWith(date) && hourly.freezing_level_height[h] != null) {
-                dayIsoValues.push(hourly.freezing_level_height[h]);
-            }
-        }
-        const isoAvg = dayIsoValues.length
-            ? Math.round(dayIsoValues.reduce((a, b) => a + b, 0) / dayIsoValues.length)
-            : null;
-        const lpnEst = isoAvg !== null ? Math.max(0, isoAvg - lpnOffset) : null;
+        const iso = getDayIsoStats(date, lpnOffset);
 
         html += `
-            <div class="day-card">
+            <button type="button" class="day-card ${isSelected ? "active" : ""}" onclick="selectDay('${date}')">
                 <div class="day-header">
                     <span>📅 ${date}</span>
                     <span>${tMin}° / ${tMax}°C</span>
@@ -235,19 +292,26 @@ function renderDailyCards(daily, hourly, lpnOffset) {
                 <div class="metric"><span>❄️ Neige 24h</span><span class="snow-val">${snowCm.toFixed(1)} cm</span></div>
                 <div class="metric"><span>🌧️ Pluie 24h</span><span class="rain-val">${rainMm.toFixed(1)} mm</span></div>
                 <div class="metric"><span>💧 Total / Prob.</span><span>${precipMm.toFixed(1)} mm (${proba}%)</span></div>
-                <div class="metric"><span>🏔️ Iso 0°C moy.</span><span>${isoAvg !== null ? isoAvg + " m" : "--"}</span></div>
-                <div class="metric"><span>🌨️ LPN estimée</span><span class="lpn-val">${lpnEst !== null ? lpnEst + " m" : "--"}</span></div>
+                <div class="metric"><span>🏔️ Iso 0°C moy.</span><span>${iso.isoAvg !== null ? iso.isoAvg + " m" : "--"}</span></div>
+                <div class="metric"><span>🌨️ LPN estimée</span><span class="lpn-val">${iso.lpnAvg !== null ? iso.lpnAvg + " m" : "--"}</span></div>
                 <div class="metric"><span>💨 Rafales max</span><span>${Math.round(gusts)} km/h (${dir})</span></div>
-            </div>
+                <div class="day-hint">${isSelected ? "● Jour sélectionné (détail affiché)" : "Cliquer pour voir le détail horaire →"}</div>
+            </button>
         `;
     }
     grid.innerHTML = html;
 }
 
-function renderCharts(daily, hourly, lpnOffset) {
-    precipChart?.destroy();
-    levelChart?.destroy();
+function selectDay(date) {
+    selectedDate = date;
+    renderDailyCards();
+    renderSelectedDayDetail();
+    document.getElementById("detail-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
+function renderMultiDayChart() {
+    const daily = lastForecast.daily;
+    precipChart?.destroy();
     precipChart = new Chart(document.getElementById("precipChart"), {
         type: "bar",
         data: {
@@ -263,38 +327,80 @@ function renderCharts(daily, hourly, lpnOffset) {
             plugins: { legend: { labels: { color: "#f8fafc" } } }
         }
     });
+}
 
-    const labelsH = hourly.time.map(t => t.slice(5).replace("T", " "));
-    const isoH = hourly.freezing_level_height;
-    const lpnH = isoH.map(v => v != null ? Math.max(0, v - lpnOffset) : null);
-    const spotH = Array(labelsH.length).fill(currentElevation);
+function renderSelectedDayDetail() {
+    if (!lastForecast || !selectedDate) return;
 
-    levelChart = new Chart(document.getElementById("levelChart"), {
+    const lpnOffset = parseInt(document.getElementById("lpn-offset").value, 10);
+    const step = parseInt(document.getElementById("step-select").value, 10);
+    const dayIdx = lastForecast.daily.time.indexOf(selectedDate);
+    const daily = lastForecast.daily;
+    const hourly = lastForecast.hourly;
+
+    const indices = [];
+    for (let h = 0; h < hourly.time.length; h++) {
+        if (hourly.time[h].startsWith(selectedDate)) indices.push(h);
+    }
+
+    const isoStats = getDayIsoStats(selectedDate, lpnOffset);
+    document.getElementById("detail-title").textContent = `🧭 Prévisions détaillées — ${selectedDate}`;
+
+    document.getElementById("detail-kpis").innerHTML = `
+        <div class="kpi"><div class="k-label">Températures</div><div class="k-val">${daily.temperature_2m_min[dayIdx]}° / ${daily.temperature_2m_max[dayIdx]}°C</div></div>
+        <div class="kpi"><div class="k-label">Neige / Pluie 24h</div><div class="k-val snow-val">${(daily.snowfall_sum[dayIdx] ?? 0).toFixed(1)} cm <span class="rain-val">/ ${(daily.rain_sum[dayIdx] ?? 0).toFixed(1)} mm</span></div></div>
+        <div class="kpi"><div class="k-label">Iso 0°C (Min / Max)</div><div class="k-val">${isoStats.isoMin ?? "--"} / ${isoStats.isoMax ?? "--"} m</div></div>
+        <div class="kpi"><div class="k-label">LPN min estimée</div><div class="k-val lpn-val">${isoStats.lpnMin ?? "--"} m</div></div>
+    `;
+
+    const labels = indices.map(i => hourly.time[i].split("T")[1]);
+    const isoSeries = indices.map(i => hourly.freezing_level_height[i]);
+    const lpnSeries = isoSeries.map(v => v != null ? Math.max(0, v - lpnOffset) : null);
+    const spotSeries = Array(indices.length).fill(currentElevation);
+
+    dayLevelChart?.destroy();
+    dayLevelChart = new Chart(document.getElementById("dayLevelChart"), {
         type: "line",
         data: {
-            labels: labelsH,
+            labels,
             datasets: [
-                { label: "Iso 0°C (m)", data: isoH, borderColor: "#38bdf8", pointRadius: 0, borderWidth: 2 },
-                { label: "LPN estimée (m)", data: lpnH, borderColor: "#fbbf24", pointRadius: 0, borderWidth: 2, borderDash: [5, 4] },
-                { label: "Altitude spot (m)", data: spotH, borderColor: "#f87171", pointRadius: 0, borderWidth: 1.5, borderDash: [2, 3] }
+                { label: "Iso 0°C (m)", data: isoSeries, borderColor: "#38bdf8", pointRadius: 1, borderWidth: 2 },
+                { label: "LPN estimée (m)", data: lpnSeries, borderColor: "#fbbf24", pointRadius: 1, borderWidth: 2, borderDash: [5, 4] },
+                { label: "Altitude spot (m)", data: spotSeries, borderColor: "#f87171", pointRadius: 0, borderWidth: 1.5, borderDash: [2, 3] }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: { x: { ticks: { color: "#94a3b8" } }, y: { ticks: { color: "#94a3b8" } } },
+            plugins: { legend: { labels: { color: "#f8fafc" } } }
+        }
+    });
+
+    dayPrecipChart?.destroy();
+    dayPrecipChart = new Chart(document.getElementById("dayPrecipChart"), {
+        type: "bar",
+        data: {
+            labels,
+            datasets: [
+                { type: "line", label: "T°C", data: indices.map(i => hourly.temperature_2m[i]), borderColor: "#f87171", yAxisID: "yTemp", tension: 0.25 },
+                { label: "Neige (cm/h)", data: indices.map(i => hourly.snowfall[i] ?? 0), backgroundColor: "#7dd3fc", yAxisID: "yPrecip" },
+                { label: "Pluie (mm/h)", data: indices.map(i => hourly.rain[i] ?? 0), backgroundColor: "#3b82f6", yAxisID: "yPrecip" }
             ]
         },
         options: {
             responsive: true, maintainAspectRatio: false,
             scales: {
-                x: { ticks: { color: "#94a3b8", maxTicksLimit: 14 } },
-                y: { ticks: { color: "#94a3b8" } }
+                x: { ticks: { color: "#94a3b8" } },
+                yTemp: { position: "left", ticks: { color: "#fca5a5" } },
+                yPrecip: { position: "right", grid: { drawOnChartArea: false }, ticks: { color: "#7dd3fc" } }
             },
             plugins: { legend: { labels: { color: "#f8fafc" } } }
         }
     });
-}
 
-function renderHourlyTable(hourly, lpnOffset) {
-    const tbody = document.getElementById("hourly-tbody");
     let rows = "";
-
-    for (let i = 0; i < hourly.time.length; i += 3) { // pas de 3h pour garder la lecture fluide
+    for (let k = 0; k < indices.length; k += step) {
+        const i = indices[k];
         const iso = hourly.freezing_level_height[i];
         const lpn = iso != null ? Math.max(0, Math.round(iso - lpnOffset)) : "--";
         const snowDepthCm = hourly.snow_depth?.[i] != null ? (hourly.snow_depth[i] * 100).toFixed(0) + " cm" : "--";
@@ -302,7 +408,7 @@ function renderHourlyTable(hourly, lpnOffset) {
 
         rows += `
             <tr>
-                <td>${hourly.time[i].slice(5).replace("T", " ")}</td>
+                <td>${hourly.time[i].split("T")[1]}</td>
                 <td>${hourly.temperature_2m[i]}°C</td>
                 <td class="snow-val">${(hourly.snowfall[i] ?? 0).toFixed(1)}</td>
                 <td class="rain-val">${(hourly.rain[i] ?? 0).toFixed(1)}</td>
@@ -314,7 +420,7 @@ function renderHourlyTable(hourly, lpnOffset) {
             </tr>
         `;
     }
-    tbody.innerHTML = rows;
+    document.getElementById("hourly-tbody").innerHTML = rows;
 }
 </script>
 </body>
