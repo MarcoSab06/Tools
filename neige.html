@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prévision Montagne & Neige - LPN & Cumuls 24h</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; padding: 15px; max-width: 1000px; margin: auto; }
+        h1 { font-size: 1.4rem; text-align: center; color: #38bdf8; margin-bottom: 5px; }
+        .subtitle { text-align: center; font-size: 0.85rem; color: #94a3b8; margin-bottom: 15px; }
+        .back-link { display: inline-block; margin-bottom: 12px; color: #38bdf8; text-decoration: none; font-size: 0.9rem; }
+        .back-link:hover { text-decoration: underline; }
+
+        .card { background: #1e293b; border-radius: 12px; padding: 15px; margin-bottom: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        .search-box { display: flex; gap: 8px; margin-top: 8px; }
+        input[type="text"], select { background: #334155; color: #f8fafc; border: 1px solid #475569; padding: 8px 12px; border-radius: 8px; font-size: 0.95rem; box-sizing: border-box; }
+        input[type="text"] { flex: 1; }
+        .controls-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; align-items: end; }
+        label { display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 4px; }
+
+        #map { height: 220px; width: 100%; border-radius: 8px; margin-top: 10px; z-index: 1; }
+        .spot-info { font-size: 0.8rem; color: #94a3b8; margin-top: 6px; }
+
+        button.btn-action { background: #38bdf8; color: #0f172a; border: none; padding: 10px 18px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.95rem; }
+        button.btn-action:hover { background: #0ea5e9; }
+        button.btn-full { width: 100%; margin-top: 12px; }
+
+        .days-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+        .day-card { background: #0f172a; border-radius: 10px; padding: 12px; border-left: 4px solid #38bdf8; }
+        .day-header { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 8px; border-bottom: 1px solid #1e293b; padding-bottom: 6px; }
+        .metric { font-size: 0.84rem; margin: 4px 0; display: flex; justify-content: space-between; gap: 8px; }
+        .metric span:last-child { font-weight: 600; text-align: right; }
+        .snow-val { color: #7dd3fc; }
+        .rain-val { color: #60a5fa; }
+        .lpn-val { color: #fbbf24; }
+
+        .chart-container { position: relative; height: 260px; width: 100%; margin-top: 12px; margin-bottom: 20px; }
+
+        .table-wrap { overflow-x: auto; max-height: 360px; overflow-y: auto; border-radius: 8px; border: 1px solid #334155; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.78rem; text-align: center; white-space: nowrap; }
+        th, td { padding: 6px 8px; border-bottom: 1px solid #1e293b; }
+        th { position: sticky; top: 0; background: #334155; color: #e2e8f0; z-index: 2; }
+
+        .note { font-size: 0.76rem; color: #94a3b8; background: #0f172a; padding: 8px 10px; border-radius: 8px; margin-top: 10px; }
+        .footer { text-align: center; font-size: 0.75rem; color: #64748b; margin-top: 25px; }
+    </style>
+</head>
+<body>
+
+    <a href="index.html" class="back-link">← Retour au menu des outils</a>
+    <h1>❄️ Prévision Montagne, LPN & Cumuls 24h</h1>
+    <div class="subtitle">Températures min/max, isotherme 0°C, limite pluie-neige estimée, pluie/neige sur 24h et état du ciel</div>
+
+    <div class="card">
+        <strong>1. Spot / Vallon / Sommet :</strong>
+        <div class="search-box">
+            <input type="text" id="search-input" placeholder="Rechercher un col, une station ou un sommet (ex: Verbier, Queyras, Isola 2000)..." value="Le Châble">
+            <button class="btn-action" onclick="rechercherLieu()">Chercher</button>
+        </div>
+        <div id="map"></div>
+        <div class="spot-info" id="spot-text">Lat/Lon : 46.0825, 7.2116 | Alt : 820 m</div>
+
+        <div class="controls-row">
+            <div>
+                <label for="forecast-days">Horizon de prévision</label>
+                <select id="forecast-days">
+                    <option value="3">3 jours</option>
+                    <option value="5">5 jours</option>
+                    <option value="7" selected>7 jours</option>
+                    <option value="10">10 jours</option>
+                </select>
+            </div>
+            <div>
+                <label for="lpn-offset">Décalage LPN vs Iso 0°C (estimation)</label>
+                <select id="lpn-offset">
+                    <option value="150">-150 m (air sec / vent)</option>
+                    <option value="300" selected>-300 m (référence montagne)</option>
+                    <option value="500">-500 m (isothermie marquée)</option>
+                </select>
+            </div>
+        </div>
+        <button class="btn-action btn-full" onclick="chargerPrevisions()">Actualiser la prévision hivernale ⛷️</button>
+    </div>
+
+    <div class="card" id="results-card" style="display:none;">
+        <h3 style="margin:0 0 10px 0;">📊 Synthèse 24h (Pluie / Neige / LPN)</h3>
+        <div class="days-grid" id="days-grid"></div>
+        <div class="note">
+            <strong>Repère :</strong> Open-Meteo fournit l'altitude de l'isotherme 0°C (<code>freezing_level_height</code>). La LPN affichée est une estimation (<code>Iso 0°C - décalage</code>) ; en cas de précipitations fortes et peu ventées, l'isothermie peut abaisser la neige plus bas.
+        </div>
+
+        <h4 style="color:#7dd3fc; margin:18px 0 4px 0;">Cumuls journaliers : Neige (cm) & Pluie (mm)</h4>
+        <div class="chart-container"><canvas id="precipChart"></canvas></div>
+
+        <h4 style="color:#fbbf24; margin:18px 0 4px 0;">Altitudes : Iso 0°C, LPN estimée & Altitude du spot (m)</h4>
+        <div class="chart-container"><canvas id="levelChart"></canvas></div>
+
+        <h4 style="color:#38bdf8; margin:18px 0 6px 0;">Détail horaire (transport de neige, nébulosité, LPN)</h4>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Heure</th>
+                        <th>T°C</th>
+                        <th>Neige (cm/h)</th>
+                        <th>Pluie (mm/h)</th>
+                        <th>Iso 0°C</th>
+                        <th>LPN est.</th>
+                        <th>Neige sol</th>
+                        <th>Vent / Raf.</th>
+                        <th>Nuages (B/M/H)</th>
+                    </tr>
+                </thead>
+                <tbody id="hourly-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="footer">Sources : Open-Meteo.com (Forecast & Elevation) | Carte : OpenStreetMap / Leaflet</div>
+
+<script>
+let currentLat = 46.0825, currentLon = 7.2116, currentElevation = 820;
+let map, marker, precipChart = null, levelChart = null;
+
+document.addEventListener("DOMContentLoaded", () => {
+    map = L.map('map').setView([currentLat, currentLon], 11);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
+    marker = L.marker([currentLat, currentLon], { draggable: true }).addTo(map);
+
+    marker.on('dragend', () => {
+        const pos = marker.getLatLng();
+        currentLat = pos.lat; currentLon = pos.lng;
+        recupererAltitude();
+    });
+    map.on('click', (e) => {
+        marker.setLatLng(e.latlng);
+        currentLat = e.latlng.lat; currentLon = e.latlng.lng;
+        recupererAltitude();
+    });
+
+    chargerPrevisions();
+});
+
+async function rechercherLieu() {
+    const q = document.getElementById("search-input").value.trim();
+    if (!q) return;
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    if (data && data.length > 0) {
+        currentLat = parseFloat(data[0].lat);
+        currentLon = parseFloat(data[0].lon);
+        map.setView([currentLat, currentLon], 12);
+        marker.setLatLng([currentLat, currentLon]);
+        await recupererAltitude();
+        chargerPrevisions();
+    }
+}
+
+async function recupererAltitude() {
+    try {
+        const res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${currentLat}&longitude=${currentLon}`);
+        const data = await res.json();
+        if (data.elevation && data.elevation.length > 0) {
+            currentElevation = Math.round(data.elevation[0]);
+        }
+    } catch (e) {}
+    document.getElementById("spot-text").innerText =
+        `Lat/Lon : ${currentLat.toFixed(4)}, ${currentLon.toFixed(4)} | Alt : ${currentElevation} m`;
+}
+
+function degToDir(deg) {
+    if (deg === null || deg === undefined) return "--";
+    const dirs = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
+    return dirs[Math.round(deg / 45) % 8];
+}
+
+async function chargerPrevisions() {
+    const days = parseInt(document.getElementById("forecast-days").value, 10);
+    const lpnOffset = parseInt(document.getElementById("lpn-offset").value, 10);
+
+    const url = `https://api.open-meteo.com/v1/forecast` +
+        `?latitude=${currentLat}&longitude=${currentLon}` +
+        `&elevation=${currentElevation}` +
+        `&forecast_days=${days}` +
+        `&timezone=Europe%2FParis` +
+        `&daily=temperature_2m_min,temperature_2m_max,precipitation_sum,rain_sum,snowfall_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant` +
+        `&hourly=temperature_2m,rain,snowfall,snow_depth,freezing_level_height,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover_low,cloud_cover_mid,cloud_cover_high`;
+
+    const res = await fetch(url);
+    const data = await res.json();
+    if (!data.daily || !data.hourly) return;
+
+    document.getElementById("results-card").style.display = "block";
+    renderDailyCards(data.daily, data.hourly, lpnOffset);
+    renderCharts(data.daily, data.hourly, lpnOffset);
+    renderHourlyTable(data.hourly, lpnOffset);
+}
+
+function renderDailyCards(daily, hourly, lpnOffset) {
+    const grid = document.getElementById("days-grid");
+    let html = "";
+
+    for (let i = 0; i < daily.time.length; i++) {
+        const date = daily.time[i];
+        const tMin = daily.temperature_2m_min[i];
+        const tMax = daily.temperature_2m_max[i];
+        const snowCm = daily.snowfall_sum[i] ?? 0;
+        const rainMm = daily.rain_sum[i] ?? 0;
+        const precipMm = daily.precipitation_sum[i] ?? 0;
+        const proba = daily.precipitation_probability_max?.[i] ?? "--";
+        const gusts = daily.wind_gusts_10m_max?.[i] ?? "--";
+        const dir = degToDir(daily.wind_direction_10m_dominant?.[i]);
+
+        // Moyenne / min de l'iso 0°C sur la journée à partir de l'horaire
+        const dayIsoValues = [];
+        for (let h = 0; h < hourly.time.length; h++) {
+            if (hourly.time[h].startsWith(date) && hourly.freezing_level_height[h] != null) {
+                dayIsoValues.push(hourly.freezing_level_height[h]);
+            }
+        }
+        const isoAvg = dayIsoValues.length
+            ? Math.round(dayIsoValues.reduce((a, b) => a + b, 0) / dayIsoValues.length)
+            : null;
+        const lpnEst = isoAvg !== null ? Math.max(0, isoAvg - lpnOffset) : null;
+
+        html += `
+            <div class="day-card">
+                <div class="day-header">
+                    <span>📅 ${date}</span>
+                    <span>${tMin}° / ${tMax}°C</span>
+                </div>
+                <div class="metric"><span>❄️ Neige 24h</span><span class="snow-val">${snowCm.toFixed(1)} cm</span></div>
+                <div class="metric"><span>🌧️ Pluie 24h</span><span class="rain-val">${rainMm.toFixed(1)} mm</span></div>
+                <div class="metric"><span>💧 Total / Prob.</span><span>${precipMm.toFixed(1)} mm (${proba}%)</span></div>
+                <div class="metric"><span>🏔️ Iso 0°C moy.</span><span>${isoAvg !== null ? isoAvg + " m" : "--"}</span></div>
+                <div class="metric"><span>🌨️ LPN estimée</span><span class="lpn-val">${lpnEst !== null ? lpnEst + " m" : "--"}</span></div>
+                <div class="metric"><span>💨 Rafales max</span><span>${Math.round(gusts)} km/h (${dir})</span></div>
+            </div>
+        `;
+    }
+    grid.innerHTML = html;
+}
+
+function renderCharts(daily, hourly, lpnOffset) {
+    precipChart?.destroy();
+    levelChart?.destroy();
+
+    precipChart = new Chart(document.getElementById("precipChart"), {
+        type: "bar",
+        data: {
+            labels: daily.time,
+            datasets: [
+                { label: "Neige (cm)", data: daily.snowfall_sum, backgroundColor: "#7dd3fc" },
+                { label: "Pluie (mm)", data: daily.rain_sum, backgroundColor: "#3b82f6" }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: { x: { ticks: { color: "#94a3b8" } }, y: { ticks: { color: "#94a3b8" } } },
+            plugins: { legend: { labels: { color: "#f8fafc" } } }
+        }
+    });
+
+    const labelsH = hourly.time.map(t => t.slice(5).replace("T", " "));
+    const isoH = hourly.freezing_level_height;
+    const lpnH = isoH.map(v => v != null ? Math.max(0, v - lpnOffset) : null);
+    const spotH = Array(labelsH.length).fill(currentElevation);
+
+    levelChart = new Chart(document.getElementById("levelChart"), {
+        type: "line",
+        data: {
+            labels: labelsH,
+            datasets: [
+                { label: "Iso 0°C (m)", data: isoH, borderColor: "#38bdf8", pointRadius: 0, borderWidth: 2 },
+                { label: "LPN estimée (m)", data: lpnH, borderColor: "#fbbf24", pointRadius: 0, borderWidth: 2, borderDash: [5, 4] },
+                { label: "Altitude spot (m)", data: spotH, borderColor: "#f87171", pointRadius: 0, borderWidth: 1.5, borderDash: [2, 3] }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            scales: {
+                x: { ticks: { color: "#94a3b8", maxTicksLimit: 14 } },
+                y: { ticks: { color: "#94a3b8" } }
+            },
+            plugins: { legend: { labels: { color: "#f8fafc" } } }
+        }
+    });
+}
+
+function renderHourlyTable(hourly, lpnOffset) {
+    const tbody = document.getElementById("hourly-tbody");
+    let rows = "";
+
+    for (let i = 0; i < hourly.time.length; i += 3) { // pas de 3h pour garder la lecture fluide
+        const iso = hourly.freezing_level_height[i];
+        const lpn = iso != null ? Math.max(0, Math.round(iso - lpnOffset)) : "--";
+        const snowDepthCm = hourly.snow_depth?.[i] != null ? (hourly.snow_depth[i] * 100).toFixed(0) + " cm" : "--";
+        const clouds = `${hourly.cloud_cover_low?.[i] ?? "--"}% / ${hourly.cloud_cover_mid?.[i] ?? "--"}% / ${hourly.cloud_cover_high?.[i] ?? "--"}%`;
+
+        rows += `
+            <tr>
+                <td>${hourly.time[i].slice(5).replace("T", " ")}</td>
+                <td>${hourly.temperature_2m[i]}°C</td>
+                <td class="snow-val">${(hourly.snowfall[i] ?? 0).toFixed(1)}</td>
+                <td class="rain-val">${(hourly.rain[i] ?? 0).toFixed(1)}</td>
+                <td>${iso != null ? Math.round(iso) + " m" : "--"}</td>
+                <td class="lpn-val">${lpn !== "--" ? lpn + " m" : "--"}</td>
+                <td>${snowDepthCm}</td>
+                <td>${Math.round(hourly.wind_speed_10m[i])} / ${Math.round(hourly.wind_gusts_10m[i])} (${degToDir(hourly.wind_direction_10m[i])})</td>
+                <td>${clouds}</td>
+            </tr>
+        `;
+    }
+    tbody.innerHTML = rows;
+}
+</script>
+</body>
+</html>
